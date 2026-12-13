@@ -102,7 +102,7 @@ pub const Symbol = struct {
 };
 
 pub const Document = struct {
-    schema_version: u32 = 1,
+    schema_version: u32,
     generator: GeneratorInfo,
     package: Package,
     /// Raw `//!` markdown from the root source file.
@@ -113,6 +113,7 @@ pub const Document = struct {
     diagnostics: []const Diagnostic,
 };
 
+// ast-grep-ignore: public-struct-field-default -- options bag: the caller sets the root
 pub const ExtractOptions = struct {
     /// Root source file of the package, relative to the current directory.
     root_path: []const u8,

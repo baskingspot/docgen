@@ -11,6 +11,7 @@ const mem = std.mem;
 const Io = std.Io;
 const Allocator = mem.Allocator;
 const testing = std.testing;
+const assert = std.debug.assert;
 
 const model = @import("model.zig");
 pub const Document = model.Document;
@@ -19,6 +20,7 @@ pub const Kind = model.Kind;
 pub const ExtractOptions = model.ExtractOptions;
 pub const writeJson = model.writeJson;
 
+// ast-grep-ignore: public-struct-field-default -- options bag: the caller sets the paths
 pub const Options = struct {
     /// Root source file of the package, relative to the current directory.
     root_path: []const u8,
@@ -675,6 +677,7 @@ pub fn extract(allocator: Allocator, io: Io, options: ExtractOptions) !Document 
     try flatten(allocator, root.symbols, 0, null, &symbols);
 
     return .{
+        .schema_version = 1,
         .generator = .{
             .name = model.generator_name,
             .version = model.generator_version,
@@ -838,7 +841,7 @@ fn renderSections(
         }
         if (open.items.len != 0) {
             const parent = &open.items[open.items.len - 1];
-            std.debug.assert(parent.depth + 1 == symbol.depth);
+            assert(parent.depth + 1 == symbol.depth);
             if (!parent.has_children) {
                 try out.appendSlice(allocator, "<div class=\"members\">\n");
                 parent.has_children = true;
@@ -1885,6 +1888,7 @@ test "renderHtml escapes <, &, and quotes" {
         .line = 7,
     }};
     const document: Document = .{
+        .schema_version = 1,
         .generator = .{ .name = "docgen", .version = "0.0.0" },
         .package = .{
             .name = "a<b & \"c\"",
