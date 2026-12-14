@@ -24,6 +24,7 @@ serve: doc
 [group("lint")]
 lint:
     ziglint-0-17
+    baskingspot-lint src
     zig fmt --check src build.zig
     nix fmt -- --ci
     oxfmt --check README.md AGENTS.md CHANGELOG.md src/style.css .github
