@@ -23,9 +23,9 @@ serve: doc
 [doc("Lint Zig, Nix, Markdown, CSS, the workflows, and this justfile")]
 [group("lint")]
 lint:
-    ziglint-0-17
+    ziglint
     baskingspot-lint src
-    zig fmt --check src build.zig
+    ziglint fmt --check src build.zig
     nix fmt -- --ci
     oxfmt --check README.md AGENTS.md CHANGELOG.md src/style.css .github
     actionlint
@@ -35,7 +35,7 @@ lint:
 [doc("Format everything lint checks")]
 [group("lint")]
 fmt:
-    zig fmt src build.zig
+    ziglint fmt src build.zig
     nix fmt
     oxfmt README.md AGENTS.md CHANGELOG.md src/style.css .github
     just --fmt

@@ -6,18 +6,19 @@
 //! resolve types, aliases, or the build graph.
 
 const std = @import("std");
-const Ast = std.zig.Ast;
-const mem = std.mem;
+const assert = std.debug.assert;
 const Io = std.Io;
+const mem = std.mem;
 const Allocator = mem.Allocator;
 const testing = std.testing;
-const assert = std.debug.assert;
+const Ast = std.zig.Ast;
 
 const model = @import("model.zig");
+
 pub const Document = model.Document;
+pub const ExtractOptions = model.ExtractOptions;
 pub const Format = model.Format;
 pub const Kind = model.Kind;
-pub const ExtractOptions = model.ExtractOptions;
 pub const writeJson = model.writeJson;
 
 // ast-grep-ignore: public-struct-field-default -- options bag: the caller sets the paths

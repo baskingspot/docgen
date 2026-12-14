@@ -3,9 +3,9 @@
 
 const std = @import("std");
 const Io = std.Io;
-const testing = std.testing;
-const meta = std.meta;
 const Allocator = std.mem.Allocator;
+const meta = std.meta;
+const testing = std.testing;
 
 const cli = @import("cli");
 const docgen = @import("docgen");
