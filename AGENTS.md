@@ -19,9 +19,11 @@ justfile build the standalone page.
 
 ## Environment
 
-Zig 0.17 only. The flake is the tool contract, from `baskingspot/nix`:
-`nix develop` provides Zig, `ziglint`, and the base tools. The justfile is
-the command interface: `just test`, `just doc`, `just serve`, `just lint`, and
+Zig 0.17 only. The flake is the tool contract, from `baskingspot/nix`: direnv
+loads the dev shell from `.envrc`, which provides Zig, `ziglint`, and the base
+tools. The shell is already in it, so run commands directly. For another
+directory's dev shell, use `direnv exec <dir> <command>`. The justfile is the
+command interface: `just test`, `just doc`, `just serve`, `just lint`, and
 `just ci`. Run `just fmt` before you commit.
 
 The README uses the org voice. Read `.github/docs/VOICE.md` before changing

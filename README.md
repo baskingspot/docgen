@@ -16,7 +16,7 @@ resolve the build graph.
 
 ## Use
 
-`nix develop` provides Zig 0.17 and the tools.
+Direnv loads the dev shell from `.envrc`, which provides Zig 0.17 and the tools.
 
 ```sh
 zig build run -- --root src/root.zig --out zig-out/docs --title mylib \
@@ -153,7 +153,7 @@ write `index.html` instead.
 
 ## Work on it
 
-`nix develop` provides the toolchain. `just test`, `just doc`, `just lint`, and
+Direnv loads the dev shell. `just test`, `just doc`, `just lint`, and
 `just ci` are the commands. Run `just fmt` before a commit.
 
 ## License
