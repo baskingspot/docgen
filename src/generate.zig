@@ -667,7 +667,7 @@ pub fn extract(allocator: Allocator, io: Io, options: ExtractOptions) !Document 
     var gen: Generator = .{
         .allocator = allocator,
         .io = io,
-        .files = std.StringHashMap(*ParsedFile).init(allocator),
+        .files = .init(allocator),
         .stack = .empty,
         .alias_stack = .empty,
     };
@@ -1358,13 +1358,13 @@ test "multi-line signatures keep source line breaks" {
         \\    return null;
         \\}
     ;
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var gen: Generator = .{
         .allocator = arena,
         .io = testing.io,
-        .files = std.StringHashMap(*ParsedFile).init(arena),
+        .files = .init(arena),
         .stack = .empty,
         .alias_stack = .empty,
     };
@@ -1392,13 +1392,13 @@ test "type function members are collected" {
         \\    };
         \\}
     ;
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var gen: Generator = .{
         .allocator = arena,
         .io = testing.io,
-        .files = std.StringHashMap(*ParsedFile).init(arena),
+        .files = .init(arena),
         .stack = .empty,
         .alias_stack = .empty,
     };
@@ -1421,13 +1421,13 @@ test "file struct fields are collected" {
         \\
         \\coefficient: f64 = 1.0,
     ;
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var gen: Generator = .{
         .allocator = arena,
         .io = testing.io,
-        .files = std.StringHashMap(*ParsedFile).init(arena),
+        .files = .init(arena),
         .stack = .empty,
         .alias_stack = .empty,
     };
@@ -1451,13 +1451,13 @@ test "conditional import aliases resolve" {
         \\const pages_mod = @import("pages.zig");
         \\pub const pages = if (true) pages_mod else void;
     ;
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var gen: Generator = .{
         .allocator = arena,
         .io = testing.io,
-        .files = std.StringHashMap(*ParsedFile).init(arena),
+        .files = .init(arena),
         .stack = .empty,
         .alias_stack = .empty,
     };
@@ -1723,7 +1723,7 @@ fn expectSymbols(expected: []const ExpectedSymbol, document: *const Document) !v
 }
 
 test "extract fixture into a flat pre-order list" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
@@ -1762,7 +1762,7 @@ test "extract fixture into a flat pre-order list" {
 }
 
 test "writeJson emits schema v1 with raw markdown" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
@@ -1856,7 +1856,7 @@ test "writeJson emits schema v1 with raw markdown" {
 }
 
 test "JSON round-trips into the model and renders the same HTML" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
@@ -1873,7 +1873,7 @@ test "JSON round-trips into the model and renders the same HTML" {
 }
 
 test "renderHtml escapes <, &, and quotes" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
@@ -2096,7 +2096,7 @@ const expected_tagged = [_]ExpectedSymbol{
 };
 
 test "tagged unions expand fields and keep the tag argument" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_tagged);
     try expectSymbols(&expected_tagged, &document);
@@ -2196,7 +2196,7 @@ const expected_signatures = [_]ExpectedSymbol{
 };
 
 test "constant signatures keep their type and initializer" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_signatures);
     try expectSymbols(&expected_signatures, &document);
@@ -2239,7 +2239,7 @@ const expected_chained = [_]ExpectedSymbol{
 };
 
 test "chained imports resolve the selected declaration" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_chained);
     try expectSymbols(&expected_chained, &document);
@@ -2381,7 +2381,7 @@ const expected_alias = [_]ExpectedSymbol{
 };
 
 test "local aliases keep the call site and copy the target members" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_alias);
     try expectSymbols(&expected_alias, &document);
@@ -2413,7 +2413,7 @@ const expected_fnvalue = [_]ExpectedSymbol{
 };
 
 test "function values use the callee signature" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_fnvalue);
     try expectSymbols(&expected_fnvalue, &document);
@@ -2456,7 +2456,7 @@ const expected_docs = [_]ExpectedSymbol{
 };
 
 test "module docs stay at module level" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_docs);
     try testing.expectEqualStrings("Module docs.\nSecond line.\n", document.module_docs);
@@ -2533,7 +2533,7 @@ const expected_dupes = [_]ExpectedSymbol{
 };
 
 test "two aliases of one file both expand" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_dupes);
     try expectSymbols(&expected_dupes, &document);
@@ -2609,7 +2609,7 @@ const expected_cycle = [_]ExpectedSymbol{
 };
 
 test "a cycle terminates at one empty back edge" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_cycle);
     try expectSymbols(&expected_cycle, &document);
@@ -2806,7 +2806,7 @@ const expected_typefn = [_]ExpectedSymbol{
 };
 
 test "type functions follow named, called, and conditional returns" {
-    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_typefn);
     try expectSymbols(&expected_typefn, &document);
