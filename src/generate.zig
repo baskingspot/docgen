@@ -118,9 +118,10 @@ const Generator = struct {
     files: std.StringHashMap(*ParsedFile),
     /// Resolved paths on the current expansion path, for cycle detection.
     stack: std.ArrayList([]const u8),
-    /// Alias targets on the current expansion path. A container that re-exports
-    /// itself through a member terminates instead of recursing forever.
-    alias_stack: std.ArrayList(DeclRef),
+    /// Container nodes on the current expansion path. A container reached
+    /// again through an alias or a type function terminates instead of
+    /// recursing forever.
+    container_stack: std.ArrayList(DeclRef),
 
     fn loadFile(gen: *Generator, path: []const u8) anyerror!*ParsedFile {
         if (gen.files.get(path)) |file| return file;
@@ -189,17 +190,19 @@ const Generator = struct {
         return false;
     }
 
-    fn parseAliasMembers(
+    /// Parse a container's members unless that container is already on the
+    /// current expansion path. A cycle ends at one empty back edge.
+    fn parseContainerMembers(
         gen: *Generator,
         file: *ParsedFile,
         node: Ast.Node.Index,
         prefix: []const u8,
     ) anyerror![]const Node {
-        for (gen.alias_stack.items) |entry| {
+        for (gen.container_stack.items) |entry| {
             if (entry.file == file and entry.node == node) return &.{};
         }
-        try gen.alias_stack.append(gen.allocator, .{ .file = file, .node = node });
-        defer _ = gen.alias_stack.pop();
+        try gen.container_stack.append(gen.allocator, .{ .file = file, .node = node });
+        defer _ = gen.container_stack.pop();
         return gen.parseMembers(file, node, prefix);
     }
 
@@ -240,7 +243,7 @@ const Generator = struct {
                 var children: []const Node = &.{};
                 if (kind == .type_function) {
                     if (typeFunctionContainer(file, node, 0)) |container_node| {
-                        children = try gen.parseMembers(file, container_node, fqn);
+                        children = try gen.parseContainerMembers(file, container_node, fqn);
                     }
                 }
                 return .{
@@ -302,7 +305,7 @@ const Generator = struct {
                             .docs = docs,
                             .file = file.path,
                             .line = sourceLine(ast, node),
-                            .children = try gen.parseMembers(file, init_node, fqn),
+                            .children = try gen.parseContainerMembers(file, init_node, fqn),
                         };
                     }
 
@@ -562,7 +565,7 @@ const Generator = struct {
             .container => |container| {
                 kind = container.kind;
                 if (docs.len == 0) final_docs = container.docs;
-                children = try gen.parseAliasMembers(container.file, container.node, fqn);
+                children = try gen.parseContainerMembers(container.file, container.node, fqn);
             },
             .type_function => |type_function| {
                 kind = .type_function;
@@ -572,7 +575,11 @@ const Generator = struct {
                     type_function.node,
                     0,
                 )) |container_node| {
-                    children = try gen.parseAliasMembers(type_function.file, container_node, fqn);
+                    children = try gen.parseContainerMembers(
+                        type_function.file,
+                        container_node,
+                        fqn,
+                    );
                 }
             },
             .function => |function| {
@@ -669,7 +676,7 @@ pub fn extract(allocator: Allocator, io: Io, options: ExtractOptions) !Document 
         .io = io,
         .files = .init(allocator),
         .stack = .empty,
-        .alias_stack = .empty,
+        .container_stack = .empty,
     };
     const root_path = try Io.Dir.path.resolve(allocator, &.{options.root_path});
     const root = try gen.parseFile(root_path, "");
@@ -1366,7 +1373,7 @@ test "multi-line signatures keep source line breaks" {
         .io = testing.io,
         .files = .init(arena),
         .stack = .empty,
-        .alias_stack = .empty,
+        .container_stack = .empty,
     };
     const file = try gen.parseSource("test.zig", source);
     const symbols = try gen.parseDecls(file, "");
@@ -1400,7 +1407,7 @@ test "type function members are collected" {
         .io = testing.io,
         .files = .init(arena),
         .stack = .empty,
-        .alias_stack = .empty,
+        .container_stack = .empty,
     };
     const file = try gen.parseSource("test.zig", source);
     const symbols = try gen.parseDecls(file, "");
@@ -1409,6 +1416,68 @@ test "type function members are collected" {
     try testing.expectEqual(2, symbols[0].children.len);
     try testing.expectEqualStrings("data", symbols[0].children[0].name);
     try testing.expectEqualStrings("init", symbols[0].children[1].name);
+}
+
+test "mutually recursive type functions terminate" {
+    const source =
+        \\pub fn Class(comptime Payload: type, comptime base: u32) type {
+        \\    return struct {
+        \\        value: Payload,
+        \\
+        \\        pub fn withPayload(comptime Next: type) type {
+        \\            return Class(Next, base);
+        \\        }
+        \\    };
+        \\}
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var gen: Generator = .{
+        .allocator = arena,
+        .io = testing.io,
+        .files = .init(arena),
+        .stack = .empty,
+        .container_stack = .empty,
+    };
+    const file = try gen.parseSource("test.zig", source);
+    const symbols = try gen.parseDecls(file, "");
+    try testing.expectEqual(1, symbols.len);
+    try testing.expectEqual(Kind.type_function, symbols[0].kind);
+    try testing.expectEqual(2, symbols[0].children.len);
+    try testing.expectEqualStrings("value", symbols[0].children[0].name);
+    try testing.expectEqualStrings("withPayload", symbols[0].children[1].name);
+    try testing.expectEqual(0, symbols[0].children[1].children.len);
+}
+
+test "a type function returning its enclosing container stops at the cycle" {
+    const source =
+        \\pub const Widget = struct {
+        \\    value: u32,
+        \\
+        \\    pub fn Default() type {
+        \\        return Widget;
+        \\    }
+        \\};
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var gen: Generator = .{
+        .allocator = arena,
+        .io = testing.io,
+        .files = .init(arena),
+        .stack = .empty,
+        .container_stack = .empty,
+    };
+    const file = try gen.parseSource("test.zig", source);
+    const symbols = try gen.parseDecls(file, "");
+    try testing.expectEqual(1, symbols.len);
+    try testing.expectEqualStrings("Widget", symbols[0].name);
+    try testing.expectEqual(2, symbols[0].children.len);
+    try testing.expectEqualStrings("value", symbols[0].children[0].name);
+    try testing.expectEqualStrings("Default", symbols[0].children[1].name);
+    try testing.expectEqual(0, symbols[0].children[1].children.len);
 }
 
 test "file struct fields are collected" {
@@ -1429,7 +1498,7 @@ test "file struct fields are collected" {
         .io = testing.io,
         .files = .init(arena),
         .stack = .empty,
-        .alias_stack = .empty,
+        .container_stack = .empty,
     };
     const file = try gen.parseSource("test.zig", source);
     const symbols = try gen.parseDecls(file, "time.Duration");
@@ -1459,7 +1528,7 @@ test "conditional import aliases resolve" {
         .io = testing.io,
         .files = .init(arena),
         .stack = .empty,
-        .alias_stack = .empty,
+        .container_stack = .empty,
     };
     const file = try gen.parseSource("test.zig", source);
 
@@ -1496,6 +1565,8 @@ const fixture_cycle = "tests/fixtures/cycle/root.zig";
 const fixture_cycle_a = "tests/fixtures/cycle/a.zig";
 const fixture_cycle_b = "tests/fixtures/cycle/b.zig";
 const fixture_typefn = "tests/fixtures/typefn/root.zig";
+const fixture_typefn_cycle = "tests/fixtures/typefn_cycle/root.zig";
+const fixture_typefn_cycle_module = "tests/fixtures/typefn_cycle/module.zig";
 
 const ExpectedSymbol = struct {
     name: []const u8,
@@ -2810,4 +2881,212 @@ test "type functions follow named, called, and conditional returns" {
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_typefn);
     try expectSymbols(&expected_typefn, &document);
+}
+
+const expected_typefn_cycle = [_]ExpectedSymbol{
+    .{
+        .name = "Class",
+        .fqn = "Class",
+        .kind = .type_function,
+        .depth = 0,
+        .parent = null,
+        .signature = "pub const Class = module_mod.Class",
+        .docs = "A configured class.\n",
+        .file = fixture_typefn_cycle,
+        .line = 10,
+    },
+    .{
+        .name = "value",
+        .fqn = "Class.value",
+        .kind = .field,
+        .depth = 1,
+        .parent = "Class",
+        .signature = "value: u32",
+        .docs = "",
+        .file = fixture_typefn_cycle_module,
+        .line = 29,
+    },
+    .{
+        .name = "Ref",
+        .fqn = "Class.Ref",
+        .kind = .@"struct",
+        .depth = 1,
+        .parent = "Class",
+        .signature = "pub const Ref = struct",
+        .docs = "A nested helper type.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 32,
+    },
+    .{
+        .name = "id",
+        .fqn = "Class.Ref.id",
+        .kind = .field,
+        .depth = 2,
+        .parent = "Class.Ref",
+        .signature = "id: u32",
+        .docs = "Identifier.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 34,
+    },
+    .{
+        .name = "withPayload",
+        .fqn = "Class.withPayload",
+        .kind = .type_function,
+        .depth = 1,
+        .parent = "Class",
+        .signature = "pub fn withPayload(comptime Next: type) type",
+        .docs = "Return a new class wrapper with inline payload storage.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 38,
+    },
+    .{
+        .name = "new",
+        .fqn = "Class.new",
+        .kind = .function,
+        .depth = 1,
+        .parent = "Class",
+        .signature = "pub fn new() u32",
+        .docs = "Create an instance.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 44,
+    },
+    .{
+        .name = "BaseClass",
+        .fqn = "BaseClass",
+        .kind = .type_function,
+        .depth = 0,
+        .parent = null,
+        .signature = "pub const BaseClass = module_mod.BaseClass",
+        .docs = "A configured base class.\n",
+        .file = fixture_typefn_cycle,
+        .line = 13,
+    },
+    .{
+        .name = "value",
+        .fqn = "BaseClass.value",
+        .kind = .field,
+        .depth = 1,
+        .parent = "BaseClass",
+        .signature = "value: u32",
+        .docs = "",
+        .file = fixture_typefn_cycle_module,
+        .line = 29,
+    },
+    .{
+        .name = "Ref",
+        .fqn = "BaseClass.Ref",
+        .kind = .@"struct",
+        .depth = 1,
+        .parent = "BaseClass",
+        .signature = "pub const Ref = struct",
+        .docs = "A nested helper type.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 32,
+    },
+    .{
+        .name = "id",
+        .fqn = "BaseClass.Ref.id",
+        .kind = .field,
+        .depth = 2,
+        .parent = "BaseClass.Ref",
+        .signature = "id: u32",
+        .docs = "Identifier.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 34,
+    },
+    .{
+        .name = "withPayload",
+        .fqn = "BaseClass.withPayload",
+        .kind = .type_function,
+        .depth = 1,
+        .parent = "BaseClass",
+        .signature = "pub fn withPayload(comptime Next: type) type",
+        .docs = "Return a new class wrapper with inline payload storage.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 38,
+    },
+    .{
+        .name = "new",
+        .fqn = "BaseClass.new",
+        .kind = .function,
+        .depth = 1,
+        .parent = "BaseClass",
+        .signature = "pub fn new() u32",
+        .docs = "Create an instance.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 44,
+    },
+    .{
+        .name = "OtherClass",
+        .fqn = "OtherClass",
+        .kind = .type_function,
+        .depth = 0,
+        .parent = null,
+        .signature = "pub const OtherClass = module_mod.Class",
+        .docs = "Another alias of the same type function.\n",
+        .file = fixture_typefn_cycle,
+        .line = 16,
+    },
+    .{
+        .name = "value",
+        .fqn = "OtherClass.value",
+        .kind = .field,
+        .depth = 1,
+        .parent = "OtherClass",
+        .signature = "value: u32",
+        .docs = "",
+        .file = fixture_typefn_cycle_module,
+        .line = 29,
+    },
+    .{
+        .name = "Ref",
+        .fqn = "OtherClass.Ref",
+        .kind = .@"struct",
+        .depth = 1,
+        .parent = "OtherClass",
+        .signature = "pub const Ref = struct",
+        .docs = "A nested helper type.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 32,
+    },
+    .{
+        .name = "id",
+        .fqn = "OtherClass.Ref.id",
+        .kind = .field,
+        .depth = 2,
+        .parent = "OtherClass.Ref",
+        .signature = "id: u32",
+        .docs = "Identifier.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 34,
+    },
+    .{
+        .name = "withPayload",
+        .fqn = "OtherClass.withPayload",
+        .kind = .type_function,
+        .depth = 1,
+        .parent = "OtherClass",
+        .signature = "pub fn withPayload(comptime Next: type) type",
+        .docs = "Return a new class wrapper with inline payload storage.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 38,
+    },
+    .{
+        .name = "new",
+        .fqn = "OtherClass.new",
+        .kind = .function,
+        .depth = 1,
+        .parent = "OtherClass",
+        .signature = "pub fn new() u32",
+        .docs = "Create an instance.\n",
+        .file = fixture_typefn_cycle_module,
+        .line = 44,
+    },
+};
+
+test "recursive type functions expand each alias and terminate at the cycle" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const document = try extractRoot(arena_state.allocator(), fixture_typefn_cycle);
+    try expectSymbols(&expected_typefn_cycle, &document);
 }

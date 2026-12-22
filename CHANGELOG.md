@@ -49,3 +49,6 @@ All notable changes to docgen are recorded here. The format follows
 - `--out` creates missing parent directories.
 - The footer and CLI count every rendered symbol, including modules that
   inherit a file's docs.
+- Recursive type functions, such as alloconda's `ClassImpl` and `withPayload`,
+  stop at the cycle instead of overflowing the stack; aliases of the same type
+  function still expand under each alias.
