@@ -54,9 +54,9 @@ then `baskingspot-docs build NAME`. Zola reads the JSON at build time and does
 not publish it. The theme can add progressive enhancement; the standalone page
 has no JavaScript and makes no network requests. The `docgen` package in
 `baskingspot/nix` pins the source; the repos get it from the `baskingspot`
-flake input. After a docgen change, bump `pkgs/docgen` to the new commit,
-regenerate `build.zig.zon.nix` with zon2nix when the dependencies change, and
-run `nix build .#docgen`.
+flake input. After a docgen change, bump `pkgs/docgen` to the new commit in `baskingspot/nix`,
+recompute the package-set hash with `zig build --fetch=all --pkg-dir` and
+`nix hash path` when the dependencies change, and run `nix build .#docgen`.
 
 It does not use `lib/zig/docs/wasm`, `sources.tar`, or WebAssembly.
 
