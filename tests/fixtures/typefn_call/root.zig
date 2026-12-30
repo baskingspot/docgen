@@ -13,3 +13,7 @@ pub const LocalAlias = Local(1);
 pub const detect = @import("detect.zig");
 pub const Detector = detect_mod.Detector;
 pub const Called = detect_mod.DetectorWith(2);
+pub const docs = @import("docs.zig");
+/// An alias across a module boundary.
+pub const Public = @import("docs.zig").Alias;
+pub const Inherited = @import("docs.zig").Factory();
