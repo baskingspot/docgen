@@ -377,6 +377,9 @@ const Generator = struct {
         const container = ast.fullContainerDecl(&buf, container_node) orelse return &.{};
         var members: std.ArrayList(Node) = .empty;
         for (container.ast.members) |member| {
+            // The alias node already represents the file container. Repeating
+            // its @This() declaration would make the type a child of itself.
+            if (container_node == .root and isFileStructAlias(file, member)) continue;
             if (try gen.parseDecl(file, member, prefix)) |symbol| {
                 try members.append(gen.allocator, symbol);
             }
@@ -525,6 +528,14 @@ const Generator = struct {
                 const var_decl = ast.fullVarDecl(ref.node) orelse return null;
                 const docs = try docText(gen.allocator, ast, ref.node);
                 if (var_decl.ast.init_node.unwrap()) |init| {
+                    if (isFileStructAlias(ref.file, ref.node)) {
+                        return .{ .container = .{
+                            .file = ref.file,
+                            .node = .root,
+                            .kind = .@"struct",
+                            .docs = docs,
+                        } };
+                    }
                     if (containerKind(ast, init)) |kind| {
                         return .{ .container = .{
                             .file = ref.file,
@@ -626,6 +637,26 @@ const Generator = struct {
 
 fn isRelativeZigPath(path: []const u8) bool {
     return mem.endsWith(u8, path, ".zig") and !Io.Dir.path.isAbsolute(path);
+}
+
+/// A root declaration such as `pub const Module = @This()` names the file's
+/// implicit struct. A nested @This() alias names its explicit container instead.
+fn isFileStructAlias(file: *const ParsedFile, node: Ast.Node.Index) bool {
+    var is_root = false;
+    for (file.ast.rootDecls()) |root_node| {
+        if (root_node == node) {
+            is_root = true;
+            break;
+        }
+    }
+    if (!is_root) return false;
+
+    const ast = &file.ast;
+    const var_decl = ast.fullVarDecl(node) orelse return false;
+    const init = var_decl.ast.init_node.unwrap() orelse return false;
+    var buf: [2]Ast.Node.Index = undefined;
+    const params = ast.builtinCallParams(&buf, init) orelse return false;
+    return params.len == 0 and mem.eql(u8, ast.tokenSlice(ast.nodeMainToken(init)), "@This");
 }
 
 fn declName(ast: *const Ast, node: Ast.Node.Index) ?[]const u8 {

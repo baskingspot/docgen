@@ -41,6 +41,9 @@ All notable changes to docgen are recorded here. The format follows
 
 ### Fixed
 
+- File-struct re-exports such as `pub const Module = module_file.Module` list
+  the file's fields, methods, and nested types under each alias. Source links
+  keep the defining file.
 - Resolve a public alias that selects a private import in an `if`, such as
   stdx's `pages` and `slot_ring`.
 - Module `//!` docs stay at module level instead of attaching to the first
