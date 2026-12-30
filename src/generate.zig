@@ -530,7 +530,10 @@ const Generator = struct {
                             type_function.node,
                             0,
                         ) orelse return null;
-                        const kind = containerKind(&type_function.file.ast, container_node) orelse return null;
+                        const kind = containerKind(
+                            &type_function.file.ast,
+                            container_node,
+                        ) orelse return null;
                         return .{ .container = .{
                             .file = type_function.file,
                             .node = container_node,
