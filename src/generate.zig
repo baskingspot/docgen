@@ -309,6 +309,18 @@ const Generator = struct {
                         };
                     }
 
+                    if (try gen.classifyCall(file, init_node, 0)) |resolved| {
+                        return try gen.buildAlias(
+                            file,
+                            node,
+                            name,
+                            fqn,
+                            docs,
+                            call_site_signature,
+                            resolved,
+                        );
+                    }
+
                     if (try gen.resolveTarget(file, init_node, 0)) |target| {
                         switch (target) {
                             .file => |import_path| {
@@ -495,6 +507,43 @@ const Generator = struct {
         }
     }
 
+    /// Resolve a call alias to the container its type function returns. The
+    /// arguments stay opaque; only the callee and returned AST shape matter.
+    fn classifyCall(
+        gen: *Generator,
+        file: *ParsedFile,
+        node: Ast.Node.Index,
+        depth: usize,
+    ) anyerror!?AliasTarget {
+        if (depth > 12) return null;
+        const ast = &file.ast;
+        const callee = callCallee(ast, node) orelse return null;
+        const target = try gen.resolveTarget(file, callee, depth + 1) orelse return null;
+        switch (target) {
+            .file => return null,
+            .decl => |ref| {
+                const resolved = try gen.classifyDecl(ref, depth + 1) orelse return null;
+                switch (resolved) {
+                    .type_function => |type_function| {
+                        const container_node = typeFunctionContainer(
+                            type_function.file,
+                            type_function.node,
+                            0,
+                        ) orelse return null;
+                        const kind = containerKind(&type_function.file.ast, container_node) orelse return null;
+                        return .{ .container = .{
+                            .file = type_function.file,
+                            .node = container_node,
+                            .kind = kind,
+                            .docs = type_function.docs,
+                        } };
+                    },
+                    else => return null,
+                }
+            },
+        }
+    }
+
     /// Follow a declaration until it becomes a container, a function, a value,
     /// or a module. Alias chains are followed with a depth guard.
     fn classifyDecl(gen: *Generator, ref: DeclRef, depth: usize) anyerror!?AliasTarget {
@@ -543,6 +592,9 @@ const Generator = struct {
                             .kind = kind,
                             .docs = docs,
                         } };
+                    }
+                    if (try gen.classifyCall(ref.file, init, depth + 1)) |resolved| {
+                        return resolved;
                     }
                     if (try gen.resolveTarget(ref.file, init, depth + 1)) |target| {
                         switch (target) {

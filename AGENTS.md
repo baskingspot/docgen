@@ -71,9 +71,9 @@ the symbol file paths are relative to it. `--rev` names the commit or branch.
   `@import("stdx")`) is an opaque module.
 - A type function is expanded when its body directly returns a container,
   names a local container or type function, calls a local type function, or
-  selects one with `if` or `switch`. An instantiation alias such as
-  `pub const Bytes = buf.Array(u8, 32);` stays a constant. Member signatures
-  keep the callee's parameter names.
+  selects one with `if` or `switch`. An alias that calls a type function, such
+  as `pub const Bytes = buf.Array(u8, 32);`, lists the returned container's
+  members under the alias. Member signatures keep the callee's parameter names.
 - An alias to a sibling declaration inside the same container is not followed.
   An error set keeps its initializer text but does not list its members.
 - One page. A large package produces a large page.

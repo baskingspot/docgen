@@ -41,6 +41,9 @@ All notable changes to docgen are recorded here. The format follows
 
 ### Fixed
 
+- Aliases that call a type function, such as
+  `pub const Decoder = DecoderFor(&implemented);`, list the returned
+  container's members under the alias. Cyclic type functions stay opaque.
 - File-struct re-exports such as `pub const Module = module_file.Module` list
   the file's fields, methods, and nested types under each alias. Source links
   keep the defining file.
