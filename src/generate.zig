@@ -642,21 +642,18 @@ fn isRelativeZigPath(path: []const u8) bool {
 /// A root declaration such as `pub const Module = @This()` names the file's
 /// implicit struct. A nested @This() alias names its explicit container instead.
 fn isFileStructAlias(file: *const ParsedFile, node: Ast.Node.Index) bool {
-    var is_root = false;
-    for (file.ast.rootDecls()) |root_node| {
-        if (root_node == node) {
-            is_root = true;
-            break;
-        }
-    }
-    if (!is_root) return false;
-
     const ast = &file.ast;
     const var_decl = ast.fullVarDecl(node) orelse return false;
     const init = var_decl.ast.init_node.unwrap() orelse return false;
     var buf: [2]Ast.Node.Index = undefined;
     const params = ast.builtinCallParams(&buf, init) orelse return false;
-    return params.len == 0 and mem.eql(u8, ast.tokenSlice(ast.nodeMainToken(init)), "@This");
+    if (params.len != 0) return false;
+    if (!mem.eql(u8, ast.tokenSlice(ast.nodeMainToken(init)), "@This")) return false;
+
+    for (ast.rootDecls()) |root_node| {
+        if (root_node == node) return true;
+    }
+    return false;
 }
 
 fn declName(ast: *const Ast, node: Ast.Node.Index) ?[]const u8 {
@@ -1593,6 +1590,7 @@ const fixture_docs = "tests/fixtures/docs/root.zig";
 const fixture_dupes = "tests/fixtures/dupes/root.zig";
 const fixture_dupes_shared = "tests/fixtures/dupes/shared.zig";
 const fixture_file_struct = "tests/fixtures/file_struct/root.zig";
+const fixture_file_struct_direct = "tests/fixtures/file_struct/direct.zig";
 const fixture_file_struct_widget = "tests/fixtures/file_struct/Widget.zig";
 const fixture_cycle = "tests/fixtures/cycle/root.zig";
 const fixture_cycle_a = "tests/fixtures/cycle/a.zig";
@@ -3363,4 +3361,80 @@ test "file struct aliases expand nested members under every alias" {
     defer arena_state.deinit();
     const document = try extractRoot(arena_state.allocator(), fixture_file_struct);
     try expectSymbols(&expected_file_struct, &document);
+}
+
+const expected_file_struct_direct = [_]ExpectedSymbol{
+    .{
+        .name = "Widget",
+        .fqn = "Widget",
+        .kind = .module,
+        .depth = 0,
+        .parent = null,
+        .signature = "pub const Widget = @import(\"Widget.zig\")",
+        .docs = "Widget module docs.\n",
+        .file = fixture_file_struct_direct,
+        .line = 3,
+    },
+    .{
+        .name = "Widget",
+        .fqn = "Widget.Widget",
+        .kind = .constant,
+        .depth = 1,
+        .parent = "Widget",
+        .signature = "pub const Widget = @This()",
+        .docs = "A widget.\n",
+        .file = fixture_file_struct_widget,
+        .line = 4,
+    },
+    .{
+        .name = "Options",
+        .fqn = "Widget.Options",
+        .kind = .@"struct",
+        .depth = 1,
+        .parent = "Widget",
+        .signature = "pub const Options = struct",
+        .docs = "Nested options.\n",
+        .file = fixture_file_struct_widget,
+        .line = 7,
+    },
+    .{
+        .name = "value",
+        .fqn = "Widget.Options.value",
+        .kind = .field,
+        .depth = 2,
+        .parent = "Widget.Options",
+        .signature = "value: u32",
+        .docs = "Initial value.\n",
+        .file = fixture_file_struct_widget,
+        .line = 9,
+    },
+    .{
+        .name = "value",
+        .fqn = "Widget.value",
+        .kind = .field,
+        .depth = 1,
+        .parent = "Widget",
+        .signature = "value: u32",
+        .docs = "Stored value.\n",
+        .file = fixture_file_struct_widget,
+        .line = 13,
+    },
+    .{
+        .name = "init",
+        .fqn = "Widget.init",
+        .kind = .function,
+        .depth = 1,
+        .parent = "Widget",
+        .signature = "pub fn init(value: u32) Widget",
+        .docs = "Make a widget.\n",
+        .file = fixture_file_struct_widget,
+        .line = 16,
+    },
+};
+
+test "direct file imports keep file struct methods" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const document = try extractRoot(arena_state.allocator(), fixture_file_struct_direct);
+    try expectSymbols(&expected_file_struct_direct, &document);
 }
